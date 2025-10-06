@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # Download NLTK data
 print("Downloading NLTK data...")
-for data in ['punkt', 'wordnet', 'averaged_perceptron_tagger', 'stopwords', 'omw-1.4', 'averaged_perceptron_tagger_eng']:
+for data in ['punkt','punkt_tab', 'wordnet', 'averaged_perceptron_tagger', 'stopwords', 'omw-1.4', 'averaged_perceptron_tagger_eng']:
     try:
         nltk.data.find(f'{data}')
     except:
