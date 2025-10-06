@@ -1,22 +1,8 @@
-# Core Dependencies
 gradio>=4.0.0
-torch>=2.0.0
-transformers>=4.30.0
-sentence-transformers>=2.2.0
-spacy>=3.5.0
-
-# NLP Libraries
-nltk>=3.8.0
-
-# Numerical Computing
-numpy>=1.24.0
-
-# Utilities
-tqdm>=4.65.0
-requests>=2.31.0
-
-# Optional but recommended for better performance
-accelerate>=0.20.0
-
-tiktoken
-
+nltk>=3.8.1
+spacy>=3.7.2
+transformers>=4.39.0
+sentencepiece>=0.1.99
+torch>=2.2.0
+numpy>=1.26.4
+sentence-transformers>=2.6.0
