@@ -1,0 +1,21 @@
+# Core Dependencies
+gradio>=4.0.0
+torch>=2.0.0
+transformers>=4.30.0
+sentence-transformers>=2.2.0
+spacy>=3.5.0
+
+# NLP Libraries
+nltk>=3.8.0
+
+# Numerical Computing
+numpy>=1.24.0
+
+# Utilities
+tqdm>=4.65.0
+requests>=2.31.0
+
+# Optional but recommended for better performance
+accelerate>=0.20.0
+
+# torch>=2.0.0+cu118 -f https://download.pytorch.org/whl/torch_stable.html
