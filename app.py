@@ -454,16 +454,17 @@ def create_gradio_interface():
                 
                 with gr.Row():
                     similarity_output = gr.Number(label="Similarity Score", precision=4)
-                    status_output = gr.Textbox(label="Status", interactive=False)
+                    status_output = gr.Textbox(label="Status",interactive=False,lines=2, max_lines=10)
             
             with gr.Column(scale=1):
                 gr.Markdown("## 🎛️ Pipeline Configuration")
                 
                 with gr.Accordion("Stage Selection", open=True):
                     enable_stage1 = gr.Checkbox(label="Stage 1: Paraphrasing (T5)", value=True)
-                    enable_stage2 = gr.Checkbox(label="Stage 2: Synonym Replacement", value=True)
-                    enable_stage3 = gr.Checkbox(label="Stage 3: Academic Discourse", value=True)
-                    enable_stage4 = gr.Checkbox(label="Stage 4: Sentence Structure", value=True)
+                    enable_stage2 = gr.Checkbox(label="Stage 2: Lexical Diversification", value=True)
+                    enable_stage3 = gr.Checkbox(label="Stage 3: Discourse Enrichment", value=True)
+                    enable_stage4 = gr.Checkbox(label="Stage 4: Structural Variation", value=True)
+
                 
                 with gr.Accordion("Stage 1: Paraphrasing Parameters", open=False):
                     temperature = gr.Slider(0.1, 2.0, value=0.7, step=0.1, label="Temperature")
