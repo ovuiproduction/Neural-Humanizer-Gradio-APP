@@ -426,7 +426,7 @@ def humanize_text(
 def create_gradio_interface():
     """Create the Gradio interface"""
     
-    with gr.Blocks(theme=gr.themes.Soft(), title="Text Humanizer Pro") as demo:
+    with gr.Blocks(theme=gr.themes.Soft(), title="Neural Humanizer") as demo:
         gr.Markdown(
             """
             # ✍️ Neural Humanizer
