@@ -429,8 +429,8 @@ def create_gradio_interface():
     with gr.Blocks(theme=gr.themes.Soft(), title="Text Humanizer Pro") as demo:
         gr.Markdown(
             """
-            # 🤖 Text Humanizer Pro
-            Transform AI-generated text into more natural, human-like content with full control over the transformation pipeline.
+            # ✍️ Neural Humanizer
+            Transform AI-generated text into natural, human-like language with precision, style, and control.
             """
         )
         
@@ -510,16 +510,6 @@ def create_gradio_interface():
             outputs=[input_text, output_text, similarity_output, status_output]
         )
         
-        gr.Markdown(
-            """
-            ### 📊 Similarity Score Guide:
-            - **0.90-1.00**: Nearly identical (excellent paraphrase)
-            - **0.70-0.89**: Good paraphrase (recommended range)
-            - **0.50-0.69**: Moderate similarity
-            - **0.00-0.49**: Low similarity (meaning may have changed)
-            """
-        )
-    
     return demo
 
 # ============================================================================
