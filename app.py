@@ -504,7 +504,7 @@ def create_gradio_interface():
                         )
 
                 with gr.Row():
-                    gr.Markdown("### ✍️ Humanized Text Analysis")
+                    gr.Markdown("### Humanized Text Analysis")
 
                 with gr.Row():
                     ai_content_label_generated = gr.Textbox(
