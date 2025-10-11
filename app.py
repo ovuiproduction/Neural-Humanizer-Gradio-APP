@@ -478,6 +478,7 @@ def create_gradio_interface():
                 with gr.Row():
                     submit_btn = gr.Button("🚀 Transform Text", variant="primary", size="lg")
                     clear_btn = gr.Button("🔄 Clear", size="lg")
+                 
                 
                 output_text = gr.Textbox(
                     label="Humanized Output",
@@ -577,7 +578,7 @@ def create_gradio_interface():
         )
         
         clear_btn.click(
-            fn=lambda: ("", "", 0.0, ""),
+            fn=lambda: ("", "", 0.0, "","", 0.0, "", 0.0),
             inputs=[],
             outputs=[input_text, output_text, similarity_output, status_output, ai_content_label_generated, ai_content_score_generated, ai_content_label_input, ai_content_score_input]
         )
