@@ -556,13 +556,13 @@ def create_gradio_interface():
                 hedge_prob, booster_prob, connector_prob, starter_prob,
                 split_prob, merge_prob, min_split_length, max_merge_length
             ],
-            outputs=[output_text, similarity_output, status_output,]
+            outputs=[output_text, similarity_output, status_output, ai_content_label_generated, ai_content_score_generated, ai_content_label_input, ai_content_score_input]
         )
         
         clear_btn.click(
             fn=lambda: ("", "", 0.0, ""),
             inputs=[],
-            outputs=[input_text, output_text, similarity_output, status_output,ai_content_label_generated, ai_content_score_generated,ai_content_label_input, ai_content_score_input]
+            outputs=[input_text, output_text, similarity_output, status_output, ai_content_label_generated, ai_content_score_generated, ai_content_label_input, ai_content_score_input]
         )
         
     return demo
