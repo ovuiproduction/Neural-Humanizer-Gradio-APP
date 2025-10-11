@@ -484,6 +484,9 @@ def create_gradio_interface():
                 )
                 
                 with gr.Row():
+                    gr.Markdown("### Semantic Similarity & Status")
+                
+                with gr.Row():
                     similarity_output = gr.Number(label="Similarity Score", precision=4)
                     status_output = gr.Textbox(label="Status",interactive=False,lines=2, max_lines=10)
                 
@@ -494,7 +497,7 @@ def create_gradio_interface():
                         ai_content_label_input = gr.Textbox(
                             label="Detected Content Type",
                             interactive=False,
-                            lines=1,
+                            lines=2,
                             max_lines=10
                         )
                         ai_content_score_input = gr.Number(
@@ -510,7 +513,7 @@ def create_gradio_interface():
                     ai_content_label_generated = gr.Textbox(
                         label="Detected Content Type",
                         interactive=False,
-                        lines=1,
+                        lines=2,
                         max_lines=10
                     )
                 
@@ -519,6 +522,7 @@ def create_gradio_interface():
                         precision=2,
                         interactive=False
                     )
+                    
 
     
             with gr.Column(scale=1):
