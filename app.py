@@ -474,15 +474,42 @@ def create_gradio_interface():
                     status_output = gr.Textbox(label="Status",interactive=False,lines=2, max_lines=10)
                 
                 with gr.Row():
-                    gr.Markdown("## Given Input Text Analysis")
-                    ai_content_label_input = gr.Textbox(label="AI Content Detection", interactive=False)
-                    ai_content_score_input = gr.Number(label="Confidance Score", precision=4, interactive=False)
-                
+                    gr.Markdown("## 🧠 Given Input Text Analysis")
+
                 with gr.Row():
-                    gr.Markdown("## Humanized Text Analysis")
-                    ai_content_label_generated = gr.Textbox(label="AI Content Detection", interactive=False)
-                    ai_content_score_generated = gr.Number(label="Confidance Score", precision=4, interactive=False)
-            
+                    with gr.Column():
+                        ai_content_label_input = gr.Textbox(
+                            label="AI Content Detection",
+                            interactive=False,
+                            lines=2,
+                            max_lines=10
+                        )
+                    with gr.Column():
+                        ai_content_score_input = gr.Number(
+                            label="Confidence Score",
+                            precision=2,
+                            interactive=False
+                        )
+
+                with gr.Row():
+                    gr.Markdown("## ✍️ Humanized Text Analysis")
+
+                with gr.Row():
+                    with gr.Column():
+                        ai_content_label_generated = gr.Textbox(
+                            label="AI Content Detection",
+                            interactive=False,
+                            lines=2,
+                            max_lines=10
+                        )
+                    with gr.Column():
+                        ai_content_score_generated = gr.Number(
+                            label="Confidence Score",
+                            precision=2,
+                            interactive=False
+                        )
+
+    
             with gr.Column(scale=1):
                 gr.Markdown("## 🎛️ Pipeline Configuration")
                 
