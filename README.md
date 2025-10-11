@@ -1,6 +1,6 @@
 ---
 title: Neural Humanizer
-emoji: 📚
+emoji: ✍️
 colorFrom: blue
 colorTo: yellow
 sdk: gradio
