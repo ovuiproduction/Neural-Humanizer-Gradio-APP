@@ -77,7 +77,6 @@ def paraphrase_text(text: str, max_length: int = 512, num_beams: int = 4,
         return result.strip()
     
     except Exception as e:
-        logger.warning(f"Paraphrasing failed: {e}. Returning original text.")
         return text
 
 def paraphrase_long_text(text: str, max_length: int = 512, num_beams: int = 4, 
@@ -669,7 +668,6 @@ def calculate_similarity(text1: str, text2: str) -> float:
         similarity = round(similarity*100, 2)
         return similarity
     except Exception as e:
-        logger.error(f"Similarity calculation failed: {e}")
         return 0.0
 
 
