@@ -4,18 +4,20 @@ import nltk
 import re
 import spacy
 from nltk.corpus import wordnet, stopwords
+from nltk import pos_tag, word_tokenize
+from sklearn.metrics.pairwise import cosine_similarity
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer,util
 import torch
 import numpy as np
-from typing import List, Dict, Tuple
-import logging
+from typing import List, Dict, Tuple,Optional
 from transformers import pipeline
+import google.generativeai as genai
+import json
 
+genai.configure(api_key="AIzaSyBpAvPOI4rOWIIP80XYrd0R8U6kwrWv8t4")
 
-# Setup logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+model = genai.GenerativeModel("gemini-2.5-flash-lite")
 
 # Download NLTK data
 print("Downloading NLTK data...")
@@ -34,7 +36,7 @@ t5_tokenizer = AutoTokenizer.from_pretrained("Vamsi/T5_Paraphrase_Paws")
 t5_model = AutoModelForSeq2SeqLM.from_pretrained("Vamsi/T5_Paraphrase_Paws")
 t5_model.to(device)
 
-
+nli_model = SentenceTransformer("cross-encoder/nli-deberta-v3-base")
 similarity_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device=device)
 nlp = spacy.load("en_core_web_sm")
 
@@ -103,229 +105,549 @@ def paraphrase_long_text(text: str, max_length: int = 512, num_beams: int = 4,
     
     return " ".join(paraphrased_sentences)
 
-# ============================================================================
-# STAGE 2: SYNONYM REPLACEMENT
-# ============================================================================
-def get_synonyms(word: str, pos: str, max_synonyms: int = 3) -> List[str]:
-    """Get WordNet synonyms"""
-    pos_mapping = {
-        'NN': wordnet.NOUN, 'NNS': wordnet.NOUN, 'NNP': wordnet.NOUN, 'NNPS': wordnet.NOUN,
-        'VB': wordnet.VERB, 'VBD': wordnet.VERB, 'VBG': wordnet.VERB, 'VBN': wordnet.VERB,
-        'VBP': wordnet.VERB, 'VBZ': wordnet.VERB,
-        'JJ': wordnet.ADJ, 'JJR': wordnet.ADJ, 'JJS': wordnet.ADJ,
-        'RB': wordnet.ADV, 'RBR': wordnet.ADV, 'RBS': wordnet.ADV
-    }
-    
-    wn_pos = pos_mapping.get(pos, wordnet.NOUN)
-    synsets = wordnet.synsets(word.lower(), pos=wn_pos)
-    
-    if not synsets:
-        synsets = wordnet.synsets(word.lower())
-    
-    synonyms = []
-    for synset in synsets[:max_synonyms]:
-        for lemma in synset.lemmas()[:5]:
-            syn = lemma.name().replace('_', ' ')
-            if len(syn.split()) == 1 and syn.lower() != word.lower():
-                synonyms.append(syn)
-    
-    return list(set(synonyms))
-
-def synonym_replace(text: str, prob: float = 0.3, min_word_length: int = 3, 
-                   max_synonyms: int = 3) -> str:
-    """Replace words with synonyms"""
-    from nltk import pos_tag, word_tokenize
-    
-    stop_words = set(stopwords.words('english'))
-    words = word_tokenize(text)
-    pos_tags = pos_tag(words)
-    new_words = []
-    
-    for word, pos in pos_tags:
-        if not word.isalpha():
-            new_words.append(word)
-            continue
-        
-        if word.lower() in stop_words or len(word) <= min_word_length:
-            new_words.append(word)
-            continue
-        
-        if random.random() > prob:
-            new_words.append(word)
-            continue
-        
-        synonyms = get_synonyms(word, pos, max_synonyms)
-        candidates = [s for s in synonyms if s.lower() != word.lower()]
-        
-        if candidates:
-            replacement = random.choice(candidates)
-            new_words.append(replacement)
-        else:
-            new_words.append(word)
-    
-    return ' '.join(new_words)
 
 # ============================================================================
-# STAGE 3: ACADEMIC DISCOURSE
+# CONTEXTUAL SYNONYM REPLACEMENT
 # ============================================================================
-def add_academic_discourse(text: str, hedge_prob: float = 0.2, booster_prob: float = 0.15,
-                          connector_prob: float = 0.25, starter_prob: float = 0.1) -> str:
-    """Add academic discourse elements"""
-    
-    contractions = {
-        "don't": "do not", "doesn't": "does not", "didn't": "did not",
-        "can't": "cannot", "couldn't": "could not", "shouldn't": "should not",
-        "wouldn't": "would not", "won't": "will not", "aren't": "are not",
-        "isn't": "is not", "wasn't": "was not", "weren't": "were not",
-        "haven't": "have not", "hasn't": "has not", "hadn't": "had not",
-        "I'm": "I am", "I've": "I have", "I'll": "I will", "I'd": "I would",
-        "you're": "you are", "you've": "you have", "you'll": "you will",
-        "we're": "we are", "we've": "we have", "we'll": "we will",
-        "they're": "they are", "they've": "they have", "they'll": "they will",
-        "it's": "it is", "that's": "that is", "there's": "there is", "what's": "what is"
-    }
-    
-    hedges = [
-        "it appears that", "it is possible that", "the results suggest",
-        "it seems that", "there is evidence that", "it may be the case that",
-        "to some extent", "in general terms", "one could argue that"
-    ]
-    
-    boosters = [
-        "clearly", "indeed", "in fact", "undoubtedly",
-        "without doubt", "it is evident that", "there is no question that"
-    ]
-    
-    connectors = {
-        "contrast": ["however", "on the other hand", "in contrast", "nevertheless"],
-        "addition": ["moreover", "furthermore", "in addition", "what is more"],
-        "cause_effect": ["therefore", "thus", "as a result", "consequently", "hence"],
-        "example": ["for instance", "for example", "to illustrate"],
-        "conclusion": ["in conclusion", "overall", "in summary", "to sum up"]
-    }
-    
-    sentence_starters = [
-        "It is important to note that",
-        "A key implication is that",
-        "The evidence indicates that",
-        "The findings suggest that",
-        "This demonstrates that",
-        "It should be emphasized that",
-        "From these observations, it follows that"
-    ]
-    
-    # Expand contractions
-    for contraction, expansion in contractions.items():
-        pattern = re.compile(r'\b' + re.escape(contraction) + r'\b', re.IGNORECASE)
-        text = pattern.sub(expansion, text)
-    
-    sentences = nltk.sent_tokenize(text)
-    modified = []
-    
-    for i, sent in enumerate(sentences):
-        # Add hedge
-        if random.random() < hedge_prob and i > 0:
-            hedge = random.choice(hedges)
-            sent = f"{hedge}, {sent[0].lower() + sent[1:]}"
+
+class ContextualSynonymReplacer:
+    def __init__(self, model_name: str = 'all-MiniLM-L6-v2'):
+        """Initialize with sentence transformer for contextual similarity"""
+        self.model = SentenceTransformer(model_name)
+        self.stop_words = set(stopwords.words('english'))
         
-        # Add booster
-        elif random.random() < booster_prob:
-            booster = random.choice(boosters)
-            sent = f"{booster.capitalize()}, {sent}"
+    def get_synonyms(self, word: str, pos: str, max_synonyms: int = 5) -> List[str]:
+        """Get WordNet synonyms with POS filtering"""
+        pos_mapping = {
+            'NN': wordnet.NOUN, 'NNS': wordnet.NOUN, 'NNP': wordnet.NOUN, 'NNPS': wordnet.NOUN,
+            'VB': wordnet.VERB, 'VBD': wordnet.VERB, 'VBG': wordnet.VERB, 'VBN': wordnet.VERB,
+            'VBP': wordnet.VERB, 'VBZ': wordnet.VERB,
+            'JJ': wordnet.ADJ, 'JJR': wordnet.ADJ, 'JJS': wordnet.ADJ,
+            'RB': wordnet.ADV, 'RBR': wordnet.ADV, 'RBS': wordnet.ADV
+        }
         
-        # Add starter
-        elif random.random() < starter_prob and i > 0:
-            starter = random.choice(sentence_starters)
-            sent = f"{starter} {sent[0].lower() + sent[1:]}"
+        wn_pos = pos_mapping.get(pos, wordnet.NOUN)
+        synsets = wordnet.synsets(word.lower(), pos=wn_pos)
         
-        # Add connector
-        if i > 0 and random.random() < connector_prob:
-            conn_type = random.choice(list(connectors.keys()))
-            connector = random.choice(connectors[conn_type])
-            sent = f"{connector.capitalize()}, {sent[0].lower() + sent[1:]}"
+        if not synsets:
+            synsets = wordnet.synsets(word.lower())
         
-        modified.append(sent)
+        synonyms = []
+        for synset in synsets[:max_synonyms]:
+            for lemma in synset.lemmas():
+                syn = lemma.name().replace('_', ' ')
+                # Only single words, different from original
+                if len(syn.split()) == 1 and syn.lower() != word.lower():
+                    synonyms.append(syn)
+        
+        return list(set(synonyms))
     
-    return ' '.join(modified)
+    def get_contextual_similarity(self, original_sentence: str, 
+                                   modified_sentences: List[str]) -> np.ndarray:
+        """Calculate semantic similarity between original and modified sentences"""
+        all_sentences = [original_sentence] + modified_sentences
+        embeddings = self.model.encode(all_sentences)
+        
+        # Compute similarity between original and all modified versions
+        similarities = cosine_similarity([embeddings[0]], embeddings[1:])[0]
+        return similarities
+    
+    def select_best_synonym(self, word: str, synonyms: List[str], 
+                           context: str, word_idx: int, 
+                           words: List[str]) -> str:
+        """Select synonym that maintains contextual meaning"""
+        if not synonyms:
+            return word
+        
+        # Create original sentence
+        original_sentence = ' '.join(words)
+        
+        # Create candidate sentences with each synonym
+        candidate_sentences = []
+        for syn in synonyms:
+            modified_words = words.copy()
+            modified_words[word_idx] = syn
+            candidate_sentences.append(' '.join(modified_words))
+        
+        # Calculate contextual similarities
+        similarities = self.get_contextual_similarity(original_sentence, candidate_sentences)
+        
+        # Filter synonyms with high similarity (> threshold)
+        similarity_threshold = 0.85
+        valid_candidates = [
+            (syn, sim) for syn, sim in zip(synonyms, similarities) 
+            if sim >= similarity_threshold
+        ]
+        
+        if not valid_candidates:
+            # If no candidates meet threshold, return original word
+            return word
+        
+        # Return synonym with highest similarity
+        best_synonym = max(valid_candidates, key=lambda x: x[1])[0]
+        return best_synonym
+    
+    def synonym_replace(self, text: str, prob: float = 0.3, 
+                       min_word_length: int = 3, 
+                       max_synonyms: int = 5) -> str:
+        """Replace words with contextually appropriate synonyms"""
+        words = word_tokenize(text)
+        pos_tags = pos_tag(words)
+        new_words = words.copy()
+        
+        for idx, (word, pos) in enumerate(pos_tags):
+            # Skip non-alphabetic tokens
+            if not word.isalpha():
+                continue
+            
+            # Skip stopwords and short words
+            if word.lower() in self.stop_words or len(word) <= min_word_length:
+                continue
+            
+            # Random probability check
+            if random.random() > prob:
+                continue
+            
+            # Get candidate synonyms
+            synonyms = self.get_synonyms(word, pos, max_synonyms)
+            
+            if synonyms:
+                # Select best contextual synonym
+                best_syn = self.select_best_synonym(
+                    word, synonyms, text, idx, words
+                )
+                new_words[idx] = best_syn
+        
+        return ' '.join(new_words)
+
+
+# ============================================================================
+# IMPROVED ACADEMIC DISCOURSE TRANSFORMATION
+# ============================================================================
+
+class AcademicDiscourseTransformer:
+    def __init__(self):
+        self.contractions = {
+            "don't": "do not", "doesn't": "does not", "didn't": "did not",
+            "can't": "cannot", "couldn't": "could not", "shouldn't": "should not",
+            "wouldn't": "would not", "won't": "will not", "aren't": "are not",
+            "isn't": "is not", "wasn't": "was not", "weren't": "were not",
+            "haven't": "have not", "hasn't": "has not", "hadn't": "had not",
+            "I'm": "I am", "I've": "I have", "I'll": "I will", "I'd": "I would",
+            "you're": "you are", "you've": "you have", "you'll": "you will",
+            "we're": "we are", "we've": "we have", "we'll": "we will",
+            "they're": "they are", "they've": "they have", "they'll": "they will",
+            "it's": "it is", "that's": "that is", "there's": "there is", 
+            "what's": "what is"
+        }
+        
+        self.hedges = [
+            "it appears that", "it is possible that", "the results suggest",
+            "it seems that", "there is evidence that", "it may be the case that",
+            "to some extent", "in general terms", "one could argue that",
+            "arguably", "potentially"
+        ]
+        
+        self.boosters = [
+            "clearly", "indeed", "in fact", "undoubtedly",
+            "without doubt", "it is evident that", "there is no question that",
+            "certainly", "definitely", "obviously"
+        ]
+        
+        self.connectors = {
+            "contrast": ["however", "on the other hand", "in contrast", 
+                        "nevertheless", "nonetheless", "conversely"],
+            "addition": ["moreover", "furthermore", "in addition", "additionally",
+                        "what is more", "besides"],
+            "cause_effect": ["therefore", "thus", "as a result", "consequently", 
+                           "hence", "accordingly"],
+            "example": ["for instance", "for example", "to illustrate", "namely"],
+            "emphasis": ["notably", "particularly", "especially", "significantly"],
+            "conclusion": ["in conclusion", "overall", "in summary", "to sum up",
+                         "in brief"]
+        }
+        
+        self.sentence_starters = [
+            "It is important to note that",
+            "A key implication is that",
+            "The evidence indicates that",
+            "The findings suggest that",
+            "This demonstrates that",
+            "It should be emphasized that",
+            "From these observations, it follows that",
+            "It is worth noting that"
+        ]
+        
+        # Sentence classification patterns
+        self.claim_patterns = [
+            r'\b(introduce|present|propose|develop|create|build|design)\b',
+            r'\b(this (paper|study|work|research))\b',
+            r'\b(we (introduce|present|propose|develop))\b'
+        ]
+        
+        self.evidence_patterns = [
+            r'\b(results? (show|indicate|demonstrate|reveal))\b',
+            r'\b(findings? (suggest|indicate|show))\b',
+            r'\b(data (show|indicate|demonstrate))\b',
+            r'\b(experiments? (show|demonstrate|reveal))\b',
+            r'\b(analysis (shows?|indicates?|demonstrates?))\b'
+        ]
+        
+        self.interpretation_patterns = [
+            r'\b(implies? that|suggests? that|indicates? that)\b',
+            r'\b(can be (interpreted|understood|seen))\b',
+            r'\b(may (be|indicate|suggest))\b'
+        ]
+    
+    def classify_sentence(self, sentence: str) -> str:
+        """Classify sentence by its academic function"""
+        sent_lower = sentence.lower()
+        
+        # Check for claims/contributions
+        if any(re.search(pattern, sent_lower) for pattern in self.claim_patterns):
+            return 'claim'
+        
+        # Check for evidence/results
+        if any(re.search(pattern, sent_lower) for pattern in self.evidence_patterns):
+            return 'evidence'
+        
+        # Check for interpretations
+        if any(re.search(pattern, sent_lower) for pattern in self.interpretation_patterns):
+            return 'interpretation'
+        
+        return 'general'
+    
+    def detect_semantic_relationship(self, prev_sent: str, curr_sent: str) -> Optional[str]:
+        """Detect semantic relationship between consecutive sentences"""
+        prev_lower = prev_sent.lower()
+        curr_lower = curr_sent.lower()
+        
+        # Contrast indicators
+        contrast_words = ['however', 'but', 'although', 'while', 'whereas', 'despite']
+        if any(word in curr_lower for word in contrast_words):
+            return 'contrast'
+        
+        # Addition/continuation indicators
+        addition_words = ['also', 'additionally', 'moreover', 'furthermore']
+        if any(word in curr_lower for word in addition_words):
+            return 'addition'
+        
+        # Cause-effect indicators
+        causal_words = ['therefore', 'thus', 'consequently', 'as a result', 'because']
+        if any(word in curr_lower for word in causal_words):
+            return 'cause_effect'
+        
+        # Example indicators
+        example_words = ['for example', 'for instance', 'such as', 'including']
+        if any(word in curr_lower for word in example_words):
+            return 'example'
+        
+        # Check for negative/positive sentiment shift (basic heuristic)
+        negative_words = ['not', 'no', 'never', 'without', 'lacking', 'failed', 'limitation']
+        positive_words = ['successful', 'effective', 'improved', 'enhanced', 'benefit']
+        
+        prev_negative = any(word in prev_lower for word in negative_words)
+        curr_negative = any(word in curr_lower for word in negative_words)
+        
+        if prev_negative != curr_negative:
+            return 'contrast'
+        
+        return None
+    
+    def expand_contractions(self, text: str) -> str:
+        """Expand contractions to formal academic language"""
+        for contraction, expansion in self.contractions.items():
+            pattern = re.compile(r'\b' + re.escape(contraction) + r'\b', re.IGNORECASE)
+            text = pattern.sub(expansion, text)
+        return text
+    
+    def apply_transformation(self, sentence: str, transform_type: str, 
+                           connector_type: Optional[str] = None) -> str:
+        """Apply a single transformation to a sentence"""
+        # Ensure sentence starts with capital letter
+        if not sentence[0].isupper():
+            sentence = sentence[0].upper() + sentence[1:]
+        
+        if transform_type == 'hedge':
+            hedge = random.choice(self.hedges)
+            # Insert hedge after first word or phrase
+            return f"{hedge.capitalize()}, {sentence[0].lower() + sentence[1:]}"
+        
+        elif transform_type == 'booster':
+            booster = random.choice(self.boosters)
+            return f"{booster.capitalize()}, {sentence}"
+        
+        elif transform_type == 'starter':
+            starter = random.choice(self.sentence_starters)
+            return f"{starter} {sentence[0].lower() + sentence[1:]}"
+        
+        elif transform_type == 'connector' and connector_type:
+            connector = random.choice(self.connectors[connector_type])
+            return f"{connector.capitalize()}, {sentence[0].lower() + sentence[1:]}"
+        
+        return sentence
+    
+    def add_academic_discourse(self, text: str, 
+                              transformation_prob: float = 0.3) -> str:
+        """
+        Add academic discourse markers with context awareness
+        
+        Args:
+            text: Input text
+            transformation_prob: Overall probability of transforming a sentence
+        """
+        # Expand contractions first
+        text = self.expand_contractions(text)
+        
+        # Split into sentences
+        sentences = nltk.sent_tokenize(text)
+        modified_sentences = []
+        
+        for i, sent in enumerate(sentences):
+            # Classify sentence
+            sent_type = self.classify_sentence(sent)
+            
+            # Determine if transformation should be applied
+            if random.random() > transformation_prob:
+                modified_sentences.append(sent)
+                continue
+            
+            # Choose transformation based on sentence type and position
+            transform_type = None
+            connector_type = None
+            
+            if i == 0:
+                # First sentence: avoid connectors
+                if sent_type == 'claim':
+                    transform_type = random.choice(['booster', 'starter', None])
+                else:
+                    transform_type = random.choice(['starter', None])
+            
+            else:
+                # Get previous sentence for context
+                prev_sent = sentences[i-1]
+                relationship = self.detect_semantic_relationship(prev_sent, sent)
+                
+                if relationship:
+                    # Use appropriate connector
+                    transform_type = 'connector'
+                    connector_type = relationship
+                
+                elif sent_type == 'claim':
+                    # Claims: prefer boosters or starters
+                    transform_type = random.choice(['booster', 'starter', None])
+                
+                elif sent_type == 'evidence':
+                    # Evidence: avoid hedges (data should be certain)
+                    transform_type = random.choice(['booster', None])
+                
+                elif sent_type == 'interpretation':
+                    # Interpretations: can use hedges
+                    transform_type = random.choice(['hedge', 'starter', None])
+                
+                else:
+                    # General sentences: balanced approach
+                    transform_type = random.choice([
+                        'hedge', 'booster', 'starter', 'connector', None
+                    ])
+                    if transform_type == 'connector':
+                        connector_type = random.choice(list(self.connectors.keys()))
+            
+            # Apply transformation
+            if transform_type:
+                sent = self.apply_transformation(sent, transform_type, connector_type)
+            
+            modified_sentences.append(sent)
+        
+        return ' '.join(modified_sentences)
+
 
 # ============================================================================
 # STAGE 4: SENTENCE STRUCTURE VARIATION
 # ============================================================================
-def vary_sentence_structure(text: str, split_prob: float = 0.4, merge_prob: float = 0.3,
-                           min_split_length: int = 20, max_merge_length: int = 10) -> str:
-    """Vary sentence structure"""
-    
+def vary_sentence_structure(
+    text: str,
+    split_prob: float = 0.4,
+    merge_prob: float = 0.3,
+    min_split_length: int = 20,
+    max_merge_length: int = 10
+) -> str:
+    """
+    Enhance sentence structure variation using NLI inference +
+    semantic similarity to preserve academic integrity.
+    """
+
     connectors = {
         "contrast": ["however", "nevertheless", "nonetheless", "in contrast"],
-        "addition": ["moreover", "furthermore", "in addition", "what is more"],
+        "addition": ["moreover", "furthermore", "in addition", "what is more", "also"],
         "cause_effect": ["therefore", "thus", "consequently", "as a result"],
         "example": ["for example", "for instance", "to illustrate"],
         "conclusion": ["in conclusion", "overall", "in summary"]
     }
-    
+
     all_connectors = {c.lower() for group in connectors.values() for c in group}
-    
-    def already_has_connector(sentence: str) -> bool:
-        lower_sent = sentence.strip().lower()
-        return any(lower_sent.startswith(conn) for conn in all_connectors)
-    
+
+    def already_has_connector(s: str) -> bool:
+        s = s.strip().lower()
+        return any(s.startswith(c) for c in all_connectors)
+
+    def sentence_is_fragment(s: str) -> bool:
+        doc = nlp(s)
+        has_verb = any(t.pos_ in ("VERB", "AUX") for t in doc)
+        has_subj = any(t.dep_ in ("nsubj", "nsubjpass") for t in doc)
+        return not (has_verb and has_subj)
+
     def choose_connector_type(prev_sent: str, curr_sent: str) -> str:
         curr_lower = curr_sent.lower()
-        
-        if any(phrase in curr_lower for phrase in ["such as", "including", "for instance"]):
+
+        # Rule-based first
+        if any(x in curr_lower for x in ["such as", "for instance", "including"]):
             return "example"
-        elif curr_lower.startswith(("but", "although", "however")):
+        if curr_lower.startswith(("however", "although", "but", "nevertheless")):
             return "contrast"
-        elif any(phrase in curr_lower for phrase in ["because", "due to", "as a result"]):
+        if any(x in curr_lower for x in ["therefore", "thus", "as a result", "because"]):
             return "cause_effect"
-        
-        # Semantic similarity fallback
-        if prev_sent:
-            emb = similarity_model.encode([prev_sent, curr_sent])
-            score = np.dot(emb[0], emb[1]) / (np.linalg.norm(emb[0]) * np.linalg.norm(emb[1]))
-            return "addition" if score > 0.6 else "contrast"
-        
-        return "addition"
-    
+
+        # === NLI inference ===
+        try:
+            logits = nli_model.predict([(prev_sent, curr_sent)])[0]
+            contradiction, neutral, entailment = logits
+
+            if contradiction > 0.40:
+                return "contrast"
+            if entailment > 0.40:
+                if "because" in curr_lower:
+                    return "cause_effect"
+                return "addition"
+        except:
+            pass  # fail safe
+
+        # === Similarity fallback ===
+        emb = similarity_model.encode([prev_sent, curr_sent], convert_to_tensor=True)
+        sim = util.cos_sim(emb[0], emb[1]).item()
+
+        return "addition" if sim >= 0.55 else "contrast"
+
+    def add_connector(prev, curr):
+        ctype = choose_connector_type(prev, curr)
+        connector = random.choice(connectors[ctype])
+        return f"{connector.capitalize()}, {curr[0].lower() + curr[1:]}"
+
     doc = nlp(text)
-    sentences = list(doc.sents)
+    sents = [s.text.strip() for s in doc.sents]
     modified = []
-    
-    for idx, sent in enumerate(sentences):
-        sent_text = sent.text.strip()
-        words = sent_text.split()
-        
-        # Split long sentences
+
+    for sent in sents:
+        words = sent.split()
+
+        # SPLIT
         if len(words) > min_split_length and random.random() < split_prob:
-            split_points = [tok.i - sent.start for tok in sent if tok.dep_ in ("cc", "mark")]
-            if split_points:
-                split_point = random.choice(split_points)
-                tokens = list(sent)
-                if 0 < split_point < len(tokens):
-                    first = ' '.join([t.text for t in tokens[:split_point]]).strip()
-                    second = ' '.join([t.text for t in tokens[split_point+1:]]).strip()
-                    if first and second and len(second.split()) > 3:
-                        if random.random() < 0.5 and not already_has_connector(second):
-                            conn_type = choose_connector_type(first, second)
-                            connector = random.choice(connectors[conn_type])
-                            second = f"{connector.capitalize()}, {second[0].lower() + second[1:]}"
-                        modified.extend([first + '.', second])
+            split_positions = [tok.i - doc[list(doc.sents).index(sent)].start
+                               for tok in nlp(sent) if tok.dep_ in ("cc", "mark")]
+
+            if split_positions:
+                sp = random.choice(split_positions)
+                tokens = list(nlp(sent))
+                if 0 < sp < len(tokens):
+                    first = " ".join(t.text for t in tokens[:sp]).strip()
+                    second = " ".join(t.text for t in tokens[sp+1:]).strip()
+
+                    if first and second and not sentence_is_fragment(second):
+                        if not already_has_connector(second) and random.random() < 0.5:
+                            second = add_connector(first, second)
+                        modified.extend([first + ".", second])
                         continue
-        
-        # Merge short sentences
-        if (modified and len(words) < max_merge_length and 
-            len(modified[-1].split()) < max_merge_length and random.random() < merge_prob):
-            prev_sent = modified[-1]
-            if not already_has_connector(sent_text):
-                conn_type = choose_connector_type(prev_sent, sent_text)
-                connector = random.choice(connectors[conn_type])
-                combined = f"{prev_sent.rstrip('.')}; {connector}, {sent_text[0].lower() + sent_text[1:]}"
-                modified[-1] = combined
-                continue
-        
-        modified.append(sent_text)
+
+        # MERGE
+        if (modified
+            and len(words) < max_merge_length
+            and len(modified[-1].split()) < max_merge_length
+            and random.random() < merge_prob):
+
+            prev = modified[-1]
+            if not already_has_connector(sent):
+                merged_clause = add_connector(prev, sent)
+
+                if prev.endswith("."):
+                    merged = prev[:-1] + f"; {merged_clause[0].lower() + merged_clause[1:]}"
+                else:
+                    merged = prev + f", {merged_clause.lower()}"
+
+                if not sentence_is_fragment(sent):
+                    modified[-1] = merged
+                    continue
+
+        modified.append(sent)
+
+    # Clean + Capitalize sentences
+    out = " ".join(modified)
+    out = re.sub(r"\s+", " ", out).strip()
+    out = ". ".join(s.strip().capitalize() for s in out.split(".") if s.strip()) + "."
+
+    return out
+
+
+# ============================================================================
+# LLM Refinement with Gemini
+# ============================================================================
+
+GEMINI_VALIDATION_PROMPT = """
+You will be given two texts: an 'Original' text and a 'Transformed' text. The 'Transformed' text is a poor modification of the 'Original', containing grammatical errors, misspellings, and inappropriate synonyms.
+
+Your task is to:
+
+1. Compare the 'Transformed' text word-by-word against the 'Original' text.
+2. Identify every word in the 'Transformed' text that is incorrect or a poor substitute.
+3. Categorize these into:
+   - "irrelevant_incorrect"
+   - "inappropriate_synonyms"
+4. For each, return a JSON dictionary with
+   "transformed_word" : "correct_word_from_original"
+
+### Output Format ###
+{
+  "irrelevant_incorrect": { "bad_word": "correct_word", ... },
+  "inappropriate_synonyms": { "bad_word": "correct_word", ... }
+}
+
+### Text ###
+Original:
+<<<ORIGINAL_TEXT>>>
+
+Transformed:
+<<<TRANSFORMED_TEXT>>>
+"""
+
+def validateText(original,transformed):
+    # ------------------- Build Prompt -------------------
+    prompt = GEMINI_VALIDATION_PROMPT \
+        .replace("<<<ORIGINAL_TEXT>>>", original) \
+        .replace("<<<TRANSFORMED_TEXT>>>", transformed)
     
-    return ' '.join(modified)
+    # ------------------- Query Gemini -------------------
+    response = model.generate_content(prompt)
+    result = response.text
+    
+    print("\n\n### Gemini Output ###\n", result)
+
+    try:
+        corrections = json.loads(result)
+    except:
+        # sometimes model adds markdown, brackets etc. optional cleaning
+        cleaned = re.sub(r"```json|```", "", result).strip()
+        corrections = json.loads(cleaned)
+    
+    irrelevant = corrections.get("irrelevant_incorrect", {})
+    synonyms = corrections.get("inappropriate_synonyms", {})
+    
+    # ------------------- Update Transformed Text -------------------
+    updated_text = transformed
+    
+    for wrong, right in {**irrelevant, **synonyms}.items():
+        updated_text = re.sub(rf"\b{wrong}\b", right, updated_text)
+        
+    print("\n\n### Updated Text After Gemini ###\n", updated_text)
+    return updated_text
 
 # ============================================================================
 # QUALITY CHECK
@@ -399,6 +721,8 @@ def humanize_text(
 ):
     """Main humanizer function that processes text through all enabled stages"""
     
+    original = input_text
+     
     if not input_text.strip():
         return "", 0.0, "Please enter some text to humanize."
     
@@ -419,13 +743,21 @@ def humanize_text(
         
         # Stage 2: Synonym Replacement
         if enable_stage2:
-            result = synonym_replace(result, synonym_prob, min_word_length, max_synonyms)
+            replacer = ContextualSynonymReplacer()
+            random.seed(42)  # For reproducibility
+            result = replacer.synonym_replace(
+                result, 
+                prob=0.3, 
+                min_word_length=3,
+                max_synonyms=5
+            )
             stages_applied.append("Synonym Replacement")
         
         # Stage 3: Academic Discourse
         if enable_stage3:
-            result = add_academic_discourse(result, hedge_prob, booster_prob, 
-                                           connector_prob, starter_prob)
+            transformer = AcademicDiscourseTransformer()
+            random.seed(42)
+            result = transformer.add_academic_discourse(result, transformation_prob=0.4)
             stages_applied.append("Academic Discourse")
         
         # Stage 4: Sentence Structure
@@ -433,6 +765,10 @@ def humanize_text(
             result = vary_sentence_structure(result, split_prob, merge_prob, 
                                             min_split_length, max_merge_length)
             stages_applied.append("Sentence Structure")
+        
+        
+        # LLM Review
+        result = validateText(original,result)
         
         # Calculate similarity
         similarity = calculate_similarity(input_text, result)
@@ -448,7 +784,6 @@ def humanize_text(
         return result, similarity, status,ai_content_label_generated, ai_content_score_generated,ai_content_label_input, ai_content_score_input
     
     except Exception as e:
-        logger.error(f"Error in humanization: {e}")
         import traceback
         traceback.print_exc()
         return "", 0.0, f"❌ Error: {str(e)}"
