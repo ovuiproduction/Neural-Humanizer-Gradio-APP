@@ -8,4 +8,5 @@ numpy>=1.26.4
 sentence-transformers>=2.6.0
 google-generativeai
 scikit-learn
+python-dotenv
 https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1.tar.gz

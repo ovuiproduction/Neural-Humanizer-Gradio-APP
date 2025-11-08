@@ -14,8 +14,16 @@ from typing import List, Dict, Tuple,Optional
 from transformers import pipeline
 import google.generativeai as genai
 import json
+from dotenv import load_dotenv
+import os
 
-genai.configure(api_key="AIzaSyBpAvPOI4rOWIIP80XYrd0R8U6kwrWv8t4")
+# Load environment variables
+load_dotenv()
+
+# Configure Gemini API Key
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+genai.configure(api_key=GEMINI_API_KEY)
 
 model = genai.GenerativeModel("gemini-2.5-flash-lite")
 
