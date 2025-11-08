@@ -912,8 +912,35 @@ def create_gradio_interface():
                     min_split_length = gr.Slider(10, 40, value=20, step=5, label="Min Split Length (words)")
                     max_merge_length = gr.Slider(5, 20, value=10, step=1, label="Max Merge Length (words)")
                     
-                
-        
+                with gr.Accordion("Final Stage: LLM Review", open=False):
+                    gr.Markdown(
+                        """
+                        The final stage employs a large language model to review and refine the transformed text. It identifies and corrects any inappropriate word choices, grammatical errors, or inconsistencies to ensure the output is of the highest quality.
+                        """
+                    )
+                    
+                with gr.Accordion("About Neural Humanizer", open=False):
+                    gr.Markdown(
+                        """
+                        **Neural Humanizer** is an advanced text transformation tool designed to convert AI-generated content into natural, human-like language. By leveraging a multi-stage pipeline, it enhances text fluency, diversity, and academic integrity.
+
+                        ### Key Features:
+                        - **Paraphrasing**: Utilizes state-of-the-art language models to rephrase text while preserving meaning.
+                        - **Lexical Diversification**: Replaces words with contextually appropriate synonyms for richer vocabulary.
+                        - **Discourse Enrichment**: Adds academic discourse markers to improve formality and coherence.
+                        - **Structural Variation**: Modifies sentence structures for enhanced readability.
+                        - **LLM-powered Review**: Employs large language models to validate and refine the final output.
+
+                        ### Usage:
+                        1. Input your AI-generated text.
+                        2. Configure the desired stages and parameters.
+                        3. Click "Transform Text" to generate humanized content.
+
+                        ### Note:
+                        The final review stage is always applied to ensure the highest quality output.
+                        """
+                    )
+                    
         # Event handlers
         submit_btn.click(
             fn=humanize_text,
