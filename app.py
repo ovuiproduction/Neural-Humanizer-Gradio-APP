@@ -884,8 +884,8 @@ def create_gradio_interface():
                     enable_stage2 = gr.Checkbox(label="Stage 2: Lexical Diversification", value=True)
                     enable_stage3 = gr.Checkbox(label="Stage 3: Discourse Enrichment", value=True)
                     enable_stage4 = gr.Checkbox(label="Stage 4: Structural Variation", value=True)
+                    gr.HTML("<div style='padding:8px; border-left:4px solid #3b82f6; border-radius:4px;'> <b>LLM Review (Gemini)</b> is automatically applied as the final stage. </div>")
 
-                
                 with gr.Accordion("Stage 1: Paraphrasing Parameters", open=False):
                     temperature = gr.Slider(0.1, 2.0, value=0.7, step=0.1, label="Temperature")
                     top_p = gr.Slider(0.1, 1.0, value=0.9, step=0.05, label="Top-p")
@@ -910,6 +910,8 @@ def create_gradio_interface():
                     merge_prob = gr.Slider(0.0, 1.0, value=0.3, step=0.05, label="Merge Probability")
                     min_split_length = gr.Slider(10, 40, value=20, step=5, label="Min Split Length (words)")
                     max_merge_length = gr.Slider(5, 20, value=10, step=1, label="Max Merge Length (words)")
+                    
+                
         
         # Event handlers
         submit_btn.click(
